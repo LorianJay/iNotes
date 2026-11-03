@@ -577,11 +577,12 @@ except:
 6.3 Random库  
 6.4 Random库  
 6.5 numpy库  
-6.6 IO流 
-6.7 jieba库
-6.8 worldcloud库
-6.9 openpyxl库
-6.10 Tkinter
+6.6 IO流  
+6.7 jieba库  
+6.8 worldcloud库  
+6.9 openpyxl库  
+6.10 Tkinter  
+6.11 PyTorch  
 
 ## 6.1 Turtle库  
 1.概述  
@@ -966,10 +967,51 @@ button.place(x=200, y=100) #设置按钮的位置
 root.mainloop() #进入消息循环,这样窗口就会等待用户的关闭事件
 ```
 
+## 6.11 PyTorch  
+1.安装  
+注意由于当前使用虚拟环境,所以需要对pyproject.toml文件进行如下编辑  
+```toml
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+# 第二个源:你的私有包仓库
+[[tool.uv.index]]
+name = "my-private"
+url = "https://your-private-repo.example.com/simple"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128" }]
+torchvision = [{ index = "pytorch-cu128" }]
+some-private-pkg = [{ index = "my-private" }]
+```
+
+1.1 tool.uv.index解释  
+`[[tool.uv.index]]`可以写多个,每个块定义一个新的仓库地址  
+`name`必须唯一,它给这个源起一个名称,方便后面在`[tool.uv.sources]`中引用  
+`url`指定
+`explicit = true`关键,它表示这个源不会被自动搜索
+
+1.2 tool.uv.sources解释  
+告诉UV谁去哪个源找,这里明确了`torch`和`torch`这两个包,只能从`pytorch-cu128`这个源解析和安装
+
+1.3 安装pytorch依赖  
+在pyproject.toml文件中添加完源之后还不算正式安装,只有出现在`dependencies`中的内容才算当前项目的依赖,所以此时推荐先`add`再`sync`  
+`add`命令会把依赖写进`dependencies`中,执行`uv add torch torchvision`然后再执行`uv sync`即可完成依赖安装
+
+1.4 安装其它依赖  
+比如执行`uv add pandas`会自动去默认的PyPI下载`pandas`不会去碰当前配置的PyTorch CUDA源头
+
+
+
+
 # 10.Python  
 **目录:**  
 10.1 内置编辑器  
 10.2 pip  
+10.3 uv  
 
 ## 10.1 内置编辑器
 1.概述  
@@ -1012,6 +1054,59 @@ pip是一个包管理工具,主要用来安装、更新和卸载Python的第三�
 3.5 在虚拟环境中安装pip  
 `python -m pip install numpy`  
 
-3.6 推出虚拟环境  
+3.6 退出虚拟环境  
 `deactivate`  
+
+## 10.3 uv  
+1.概述  
+uv有两个功能,管理不同的Python版本和项目的依赖,nv本身包含全局缓存,安装时默认使用`clone`所以它会重用那些已经下好的依赖,而不需要每个不同的虚拟环境都重复下载相同的依赖,从而帮助节省空间  
+*提示:使用UV之后就不要再手动使用python创建虚拟环境了*  
+
+2.安装  
+[uv官方地址](https://github.com/astral-sh/uv)  
+* `curl -LsSf https://astral.sh/uv/install.sh | sh`进行uv安装,注意这是Linux专用的命令  
+* `uv self update`更新uv
+
+2.1 安装目录  
+安装目录会在安装成功后打印到控制台,一般为`~/.local/bin`下的`uv`和`uvx`命令
+
+2.2 卸载  
+卸载UV需要执行下述命令  
+```shell
+uv cache clean
+rm -r "$(uv python dir)"
+rm -r "$(uv tool dir)"
+```
+
+3.Python版本相关  
+* `uv python list` 显示UV支持的所有的Python版本
+* `uv python install [pythonVersion:cpython-3.14.4]` 安装某个Python版本
+* `uv run -p [pythonVersion:3.13.18] [pythonFile]` 临时运行一个Python文件
+* `uv run -p [pythonVersion:3.13.18] python` 使用交互界面使用Python
+
+4.Python依赖相关  
+4.1 创建UV工程  
+以后创建新项目都需要使用UV来创建了,到新的项目下执行`uv init -p [pythonVersion:3.13.18]`命令初始化UV项目,当然也可以使用PyCharm来创建,推荐使用这种方式  
+创建完成之后文件目录结构大概为
+```shell
+├── .git
+├── .gitignore
+├── .idea
+├── pyproject.toml
+├── .python-version ->存放Python版本
+├── README.md
+└── src
+```
+
+4.2 同步环境  
+初始化项目之后现在还是没办法执行python脚本,因为还没有虚拟环境,通过执行`uv sync`来同步虚拟环境,UV会自动创建`.venv`文件夹
+
+4.3 安装依赖  
+`uv add [libName]` 执行该命令安装依赖,不需要再使用`pip install`命令了  
+安装好的工程(项目级)依赖会被记录在pyproject.toml文件的`dependencies`内容中
+
+5.添加镜像源  
+将`export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"`清华镜像添加到`~/.bashrc`文件的内容中  
+
+
 
