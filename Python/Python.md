@@ -1104,9 +1104,35 @@ rm -r "$(uv tool dir)"
 4.3 安装依赖  
 `uv add [libName]` 执行该命令安装依赖,不需要再使用`pip install`命令了  
 安装好的工程(项目级)依赖会被记录在pyproject.toml文件的`dependencies`内容中
+`uv remove [libName]` 执行该命令删除依赖
+
+4.4 依赖树  
+执行`uv tree`显示依赖树  
 
 5.添加镜像源  
 将`export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"`清华镜像添加到`~/.bashrc`文件的内容中  
 
+6.安装工具  
+假设现在要使用ruff工具来检查代码是否符合规范,但是现在的环境中没有安装ruff  
+第一个办法是把相用的工具当作依赖引入进来,比如执行`uv add ruff --dev`来引入ruff依赖,后面的`--dev`参数是避免打包项目的时候把ruff也一起打包,相当于限定作用域为dev环境,安装完成后就可以使用该工具了  
+但是这种办法将工具和代码耦合了,ruff本质还是工具,所以使用第二种方法,执行`uv toll install [toolName]`将想要安装的工具(依赖)直接安装到<font color="#00FF00">系统中</font>,这里还是安装ruff工具,此时的ruff就是脱离工程独立运行的进程了,它作为命令存放到`~/.local/bin/ruff`,用该命令安装的工具是整个系统可用的,而且它会为每个工具建立自已的虚拟环境,所以不需要担心库之间的冲突  
+<font color="#FF00FF">所以其实工具就是依赖</font>  
 
+6.1 查看已经安装的工具  
+`uv tool list` 查看已经安装的工具  
+`uv tool uninstall [toolName]` 卸载工具  
 
+7.打包项目  
+现在将项目打包为一个可运行的程序,需要先在pyproject.toml文件中添加一个section
+```yoml
+[project.scripts]
+[scriptName = "pythonFile:functionName"]
+lstm = "lstm:main"
+```
+其中scriptName是打包后的运行的脚本名称,比如这里打包后的脚本名称是`lstm`,后面的pythonFile:functionName指定要运行哪个Python脚本的哪个函数  
+
+`uv build`编辑好文件后执行该命令,把整个工程打包成whl文件,打包后的文件会放到项目的dist目录下,以.whl后缀结尾的文件,然后这个whl文件就可以发布到Python的软件仓库,有点像maven仓库,发布之后就可以使用上面介绍过的`uv tool install`或`uv add`命令来安装这个依赖  
+
+7.1 举例  
+假设这里进行打包,然后这里执行`uv tool install dist/lstm.whl`,因为在pyproject.toml文件中指定要生成一个叫`lstm`的可执行脚本,所以现在就可以直接使用`lstm`命令来执行该脚本文件了(因为tool安装是系统级的)
+然后可以执行`uv tool uninstall lstm`来卸载这个工具  
