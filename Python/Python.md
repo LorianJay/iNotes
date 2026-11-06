@@ -122,6 +122,11 @@ Python中有4中数值类型,分别是:整数类型(int)、浮点类型(float)�
 布尔类型Python中的布尔类型有两个取值,分别是<font color="#00FF00">True</font>和<font color="#00FF00">False</font>并且首字母必须大写
 
 ## 2.3 字符串  
+**目录:**  
+2.3.1 字符串概述  
+2.3.2 切片  
+
+### 2.3.1 字符串概述
 1.String  
 字符串类型,可以用单引号\`、双引号\`\`、三引号\`\`\`括起来的任意文本  
 对于用三引号引用的字符串是不需要写格式符的,也就是说不需要换行,相当于一个文本块  
@@ -190,6 +195,33 @@ print("String:{:.1f}".format(123.123)) #输出结果为String:123.2,这里会四
 * `count(String,int,int) return int`  统计args0字符串在当前字符串中出现的次数,args1代表检索的起始位置,args2代表检索的终止位置,同样还是左闭右开的区间.<font color="#00FF00">[args1,args2)</font>
 * `count(String) return int`  重载方法,统计字符串中args0出现的次数
 
+### 2.3.2 切片  
+1.概述  
+上述的切片讲解的还不够详细,实际上切片一共有三个参数,例如`str[start:stop:step]`分别代表起始位置、终点位置、步长,如果某个位置不写就默认是None  
+
+2.几个等价写法  
+```python
+obj[:]        # 等价于 obj[slice(None, None, None)]
+obj[1:5]      # 等价于 obj[slice(1, 5, None)]
+obj[::2]      # 等价于 obj[slice(None, None, 2)]
+obj[1:10:2]   # 等价于 obj[slice(1, 10, 2)]
+```
+start为None表示不设开头、stop为None表示不设结尾、step为None表示步长为1  
+
+3.slice  
+在python中`:`其实就是slice,比如看下面这段代码  
+```python
+class Demo:
+    def __getitem__(self, key):
+        print(repr(key), type(key))
+
+Demo()[:]
+# slice(None, None, None) <class 'slice'>
+
+Demo()[1:5]
+# slice(1, 5, None) <class 'slice'>
+```
+
 ## 2.4 列表  
 1.概述  
 列表是一种序列类型,创建后可以被随意修改,使用方括号`[]`或`list()`创建,元素间用逗号`,`分隔  
@@ -234,6 +266,21 @@ print(type(listTwo)) #输出<class 'int'>
 
 2.常用方法
 因为元组是不可修改的列表,所以[[Python#24-列表]]中不涉及修改的方法都适用于元组  
+
+3.元组的定义方式  
+*提示:这里需要结合[[Python#282-魔术方法]]一起理解*  
+实际上元祖并不需要依靠圆括号创建`()`,逗号才是元组创建的关键,看下面的例子,并且在取值的时候必须一次性取出  
+```python
+a = 1, 2,3        # 元组 (1, 2,3)
+b = (1, 2)      # 也是元组
+c = [1, 2]      # 列表
+
+# 取值
+a1 = a
+print(a1) #输出(1, 2,3)
+a1,a2 = a #报错
+a1,a2,a3 = a #此时与a的元素分别对应
+```
 
 ## 2.6 字典  
 1.概述  
@@ -283,6 +330,12 @@ print(set0 | set1) #输出{1,2}
 ```
 
 ## 2.8 类  
+**目录:**  
+2.8.1 类的基本概念  
+2.8.2 魔术方法  
+
+
+### 2.8.1 类的基本概念
 1.定义方式  
 Python使用`class`关键字来定义类,类要遵循下述格式  
 ```python
@@ -319,7 +372,35 @@ m.goodbye()
 *提示:在Python中可以像self.name这样,通过在self后面添加属性名来<font color="#00FF00">生成</font>或访问<font color="#00FF00">实例变量</font>*  
 *实例变量是存储在各个实例中的变量*  
 
+### 2.8.2 魔术方法  
+1.概述  
+在Python中有一类特殊的方法,称为魔术方法,例如`__getitem__`、`__len__`、`__getitem__`、`__init__`方法,实际上在[[Python#281-类的基本概念]]中已经接触到了`__init__`方法,那时类的初始化方法  
 
+2.getitem方法详解  
+实际上在访问字符串(或列表时),使用诸如str[1]的方法来按索引访问元素,其本质是一个语法糖,即Python会将其转为`str.__getitem__(1)`来将1作为`__getitem__`函数的参数并调用String类的此方法,下面举一个例子,注意`__getitem__`<font color="#00FF00">特殊方法只能有一个参数key,不能存在多个参数</font>  
+```python
+class MyBox:
+    def __getitem__(self, key):
+        return f"你取了 {key}"
+
+box = MyBox()
+print(box[42])      # 输出：你取了 42
+print(box["abc"])   # 输出：你取了 abc
+```
+
+3.双下标  
+现在对原本的函数稍加改造,之前说过`__getitem__`没办法输入多个参数,所以使用`box[42,"abc"]`来一次性传入多个参数,但其本质是通过传入<font color="#FF00FF">元组</font>来实现的,注意不是列表而是元组,虽然[1,2]这种方式确实是定义列表,但是之前说过这里的`[]`括号是语法糖,本质会转为`box.__getitem__(1,2)`,而`1,2`就是定义元组的语句,注意元组定义无需圆括号`()`,详情见[[Python#25-元组]]    
+```python
+class MyBox:
+    def __getitem__(self, key):
+        if isinstance(key, tuple):
+            a, b = key
+            return f"你取了 {a} 和 {b}"
+        return f"你取了 {key}"
+
+box = MyBox()
+print(box[42,"abc"])      # 输出:你取了 42 和 abc
+```
 
 # 3.算法与控制语句  
 **目录:**  
@@ -1110,7 +1191,12 @@ rm -r "$(uv tool dir)"
 执行`uv tree`显示依赖树  
 
 5.添加镜像源  
-将`export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"`清华镜像添加到`~/.bashrc`文件的内容中  
+将清华镜像添加到`~/.config/uv/uv.toml`文件的内容中,这个文件默认不存在需要手动创建  
+```toml
+[[index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+```
 
 6.安装工具  
 假设现在要使用ruff工具来检查代码是否符合规范,但是现在的环境中没有安装ruff  
