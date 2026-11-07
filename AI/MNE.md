@@ -1,6 +1,8 @@
 # 目录  
 1.MNE中数据结构Raw及其用法简介  
 2.MNE中数据结构Epoch及其创建方法  
+3.MNE中数据结构Evoked及其对象创建  
+4.Python机器学习算法随机森林判断睡眠类型  
 A.附录  
 
 # 1.MNE中数据结构Raw及其用法简介  
@@ -26,7 +28,7 @@ data_path = sample.data_path()
 fname = str(data_path) + '/MEG/sample/sample_audvis_raw.fif'
 
 """
-如果上述给定的地址中存在该文件，则直接加载本地文件，
+如果上述给定的地址中存在该文件,则直接加载本地文件,
 如果不存在则在网上下载改数据
 """
 raw = mne.io.read_raw_fif(fname)
@@ -89,7 +91,7 @@ print(raw.info)
 """
 获取10-20秒内的良好的MEG数据结果为channels所对应的的索引
 """
-# 根据type来选择 那些良好的MEG信号(良好的MEG信号，通过设置exclude="bads") channel
+# 根据type来选择 那些良好的MEG信号(良好的MEG信号,通过设置exclude="bads") channel
 picks = mne.pick_types(raw.info, meg=True, exclude='bads')
 # 指定时间片为10-20秒,最终返回索引6006到12011的采样点,因为上面提到过采样率 sfreq: 600.6 Hz
 t_idx = raw.time_as_index([10., 20.])
@@ -182,7 +184,7 @@ import mne
 import numpy as np
 import matplotlib.pyplot as plt
 
-# 生成一个大小为5x1000的二维随机数据,其中5代表5个通道，1000代表times
+# 生成一个大小为5x1000的二维随机数据,其中5代表5个通道,1000代表times
 data = np.random.randn(5, 1000)
 
 # 创建info结构,内容包括:通道名称和通道类型(一共5个通道),设置采样频率为:sfreq=100
@@ -209,8 +211,8 @@ Ready.
 ```python
 """
 对图形进行缩放
-对于实际的EEG / MEG数据，应使用不同的比例因子。
-对通道eeg、grad，eog的数据进行2倍缩放
+对于实际的EEG / MEG数据,应使用不同的比例因子.
+对通道eeg、grad,eog的数据进行2倍缩放
 """
 scalings = {'eeg': 2, 'grad': 2,'eog':2}
 custom_raw.plot(n_channels=5, 
@@ -266,8 +268,8 @@ info = mne.create_info(ch_names=ch_names,
 raw = mne.io.RawArray(data, info)
 """
 对图形进行缩放
-对于实际的EEG / MEG数据，应使用不同的比例因子。
-对通道mag的数据进行2倍缩小，对grad的数据进行1.7倍缩小
+对于实际的EEG / MEG数据,应使用不同的比例因子.
+对通道mag的数据进行2倍缩小,对grad的数据进行1.7倍缩小
 """
 scalings = {'mag': 2, 'grad':1.7}
 
@@ -323,7 +325,7 @@ event_fname = data_path + '/MEG/sample/sample_audvis_filt-0-40_raw-eve.fif'
 event_id, tmin, tmax = 1, -0.2, 0.5
 # 读取fif文件,创建raw对象
 raw = io.read_raw_fif(raw_fname)
-# 读取包含event的fif文件，创建event对象
+# 读取包含event的fif文件,创建event对象
 events = mne.read_events(event_fname)
 
 # 挑选通道:EEG + MEG - bad channels 
@@ -384,22 +386,643 @@ info = mne.create_info(
 )
 ```
 
+3.构建events  
+在创建Epochs对象时,必须提供一个events数组,事件(event)描述的是某一种波形(症状)的起始点,其为一个三元组,形状为(n_events,3)  
+第一列元素以整数来描述的事件起始采样点  
+第二列元素对应的是当前事件来源的刺激通道(stimulus channel)的先前值(previous value),该值大多数情况是0  
+第三列元素表示的是该event的id  
+```python
+events = np.array([
+    [0, 0, 1],
+    [1, 0, 2],
+    [2, 0, 1],
+    [3, 0, 2],
+    [4, 0, 1],
+    [5, 0, 2],
+    [6, 0, 1],
+    [7, 0, 2],
+    [8, 0, 1],
+    [9, 0, 2],
+])
+```
+
+3.1 设置事件的ID  
+如果是dict(字典),则以后可以使用这些键访问关联的事件,示例:dict(听觉=1,视觉=3)
+如果是int,将创建一个id为string的dict
+如果是列表,则使用列表中指定ID的所有事件
+如果没有,则所有事件都将与一起使用,并使用与事件id整数对应的字符串整数名称创建dict
+```python
+# 创建event id,受试者或者微笑或者皱眉
+event_id = dict(smiling=1, frowning=2)
+# tmin:event开始前的时间,如果未指定,则默认为0
+# 设置事件开始前时间为-0.1s
+tmin = -0.1
+```
+
+4.创建epochs对象  
+```python
+# 利用mne.EpochsArray创建epochs对象
+custom_epochs = mne.EpochsArray(data, info, events, tmin, event_id)
+print(custom_epochs)
+# 绘制
+_ = custom_epochs['smiling'].average().plot(time_unit='s')
+```
+
+5.最终结果  
+![手动创建epoch](resources/MNE/011.png)  
+
+### 2.3.3 案例2  
+1.代码  
+```python
+import numpy as np
+import neo
+
+import mne
+import matplotlib.pyplot as plt
+
+# 设置event id,用来识别events.
+event_id = 1
+# 第一列表示样本编号
+events = np.array([[200, 0, event_id],
+                   [1200, 0, event_id],
+                   [2000, 0, event_id]])  # List of three arbitrary events
+
+sfreq = 1000  # 采样频率
+times = np.arange(0, 10, 0.001)  # Use 10000 samples (10s)
+
+sin = np.sin(times * 10)  # 乘以 10 缩短周期
+cos = np.cos(times * 10)
+
+"""
+利用sin和cos创建一个2个通道的700 ms epochs的数据集
+只要是(n_epochs, n_channels, n_times)形状的数据,都可以被用来创建
+"""
+epochs_data = np.array([[sin[:700], cos[:700]],
+                        [sin[1000:1700], cos[1000:1700]],
+                        [sin[1800:2500], cos[1800:2500]]])
+
+ch_names = ['sin', 'cos']
+ch_types = ['mag', 'mag']
+info = mne.create_info(ch_names=ch_names, sfreq=sfreq, ch_types=ch_types)
+
+epochs = mne.EpochsArray(epochs_data, info=info, events=events,
+                         event_id={'arbitrary': 1})
+
+epochs.plot(scalings='auto' )
+plt.show()
+```
+
+2.结果  
+![手动创建epoch](resources/MNE/012.png)  
+
+# 3.MNE中数据结构Evoked及其对象创建  
+**目录:**  
+3.1 Evoked结构  
+3.2 Evoked结构简介  
+3.3 读取evoked文件创建evoked对象  
+3.4 MNE手动创建Evoked对象  
 
 
+## 3.1 Evoked结构  
+1.概述  
+Evoked potential(EP)诱发电位(或诱发反应)是指在<font color="#00FF00">出现诸如闪光或纯音之类的刺激后,从人类或其他动物的神经系统,特别是大脑的特定部分记录的特定模式的电位</font>,不同形式和类型的刺激会产生不同类型的电位  
+诱发电位振幅往往较低,从小于1微伏到数微伏不等,而脑电图为数十微伏,肌电图为毫伏,心电图通常接近20毫伏,为了在EEG、ECG、EMG等生物信号和环境噪声的背景下解决这些低幅度电位,通常需要对信号进行平均,信号被时间锁定在刺激上,大部分噪声是随机产生的,这样就可以通过对重复响应来平均掉噪声  
+诱发电位(Evoked)结构主要用于存储实验期间的平均数据,在MNE中,创建Evoked对象通常使用mne.Epochs.average()来平均epochs数据来实现  
 
+## 3.2 Evoked结构简介  
+1.引入依赖  
+```python
+import os.path as op
+import matplotlib.pyplot as plt
+import mne
+```
 
+2.从fif文件中读取诱发数据  
+```python
+# 从文件中读取诱发数据集
+data_path = mne.datasets.sample.data_path()
+fname = op.join(data_path, 'MEG', 'sample', 'sample_audvis-ave.fif')
+evokeds = mne.read_evokeds(fname, baseline=(None, 0), proj=True)
+print(evokeds)
 
+"""
+输出结果为  
+Applying baseline correction (mode: mean)
+    Read a total of 4 projection items:
+        PCA-v1 (1 x 102) active
+        PCA-v2 (1 x 102) active
+        PCA-v3 (1 x 102) active
+        Average EEG reference (1 x 60) active
+    Found the data of interest:
+        t =    -199.80 ...     499.49 ms (Right visual)
+        0 CTF compensation matrices available
+        nave = 58 - aspect type = 100
+Projections have already been applied. Setting proj attribute to True.
+Applying baseline correction (mode: mean)
+"""
+```
 
+3.condition参数  
+使用read_evokeds函数加载诱发文件,并返回evoked实例列表,可以使用condition参数来读取指定类别  
+其中类别有`['Left Auditory', 'Right Auditory', 'Left Visual', 'Right Visual']`等类别  
+```python
+# 把上面的read_evokeds代码换成下面的
+evoked = mne.read_evokeds(fname, condition='Left Auditory')
+evoked.apply_baseline((None, 0)).apply_proj()
+print(evoked)
+"""
+输出结果为  
+    Read a total of 4 projection items:
+        PCA-v1 (1 x 102) active
+        PCA-v2 (1 x 102) active
+        PCA-v3 (1 x 102) active
+        Average EEG reference (1 x 60) active
+    Found the data of interest:
+        t =    -199.80 ...     499.49 ms (Left Auditory)
+        0 CTF compensation matrices available
+        nave = 55 - aspect type = 100
+Projections have already been applied. Setting proj attribute to True.
+No baseline correction applied
+Applying baseline correction (mode: mean)
+Projections have already been applied. Setting proj attribute to True.
+<Evoked | 'Left Auditory' (average, N=55), -0.1998 – 0.49949 s, baseline -0.199795 – 0 s, 376 ch, ~4.4 MiB>
+"""
+```
 
+4.打印evoked的信息  
+```python
+# 打印evoked的信息,这个信息和Raw对象以及Epochs对象中的info很相似
+print(evoked.info)
+print(evoked.times)
 
+# 查看evoked结构其他属性  
+print(evoked.nave)  # Number of averaged epochs.
+print(evoked.first)  # First time sample.
+print(evoked.last)  # Last time sample.
+print(evoked.comment)  # Comment on dataset. Usually the condition.
+print(evoked.kind)  # Type of data, either average or standard_error.
+"""
+输出结果如下
+55
+-120
+300
+Left Auditory
+average
+"""
+```
 
+5.全局能量谱  
+快速提取并绘制全局能量谱(Global Field Power,GFP)作为跨通道的标准偏差,这里仅对EEG显示  
+```python
+gfp = evoked.copy().pick_types(eeg=True, meg=False).data.std(axis=0)
+fig, ax = plt.subplots(1)
+ax.plot(evoked.times, gfp / 1e6)  # scale to uV
+ax.set(xlabel='Time (sec)', ylabel='GFP (uV)')
+fig.tight_layout()
+plt.show()
+```
+![全局能量谱](resources/MNE/013.png)  
 
+## 3.3 读取evoked文件创建evoked对象  
+*提示:sample_audvis-ave.fif文件包含了听觉<font color="#FFC800">诱发电位</font>*  
+1.读取fif文件,创建evoked对象  
+```python
+from mne import read_evokeds
+from mne.datasets import sample
+import matplotlib.pyplot as plt
 
+# 文件存放地址
+data_path = str(sample.data_path())
+fname = data_path + '/MEG/sample/sample_audvis-ave.fif'
 
+# 读取fif文件:sample_audvis-ave.fif只读取左听觉的电位数据
+condition = 'Left Auditory'
+evoked = read_evokeds(fname, condition=condition, baseline=(None, 0),
+                      proj=True)
+```
 
+2.绘制evoked数据  
+将结果显示为<font color="#00FF00">蝶形图</font>,可以通过使用exclude=[],这里不排除不良通道,将不良通道以红色显示  
+![evoke数据](resources/MNE/014.png)  
 
+3.二维显示  
+将结果以二维图片的形式显示(x:time,y:channels,color:amplitude),将刚才2处的代码替换为下面的内容  
+```python
+evoked.plot_image(exclude=[], time_unit='s')
+plt.show()
+```
 
+## 3.4 MNE手动创建Evoked对象
+**目录:**  
+3.4.1 概述  
+3.4.2 案例1  
+3.4.3 案例2  
 
+### 3.4.1 概述  
+1.概述  
+在实际过程中,有时需要从头自动构建数据来创建Evoked对象,
+方式为,利用mne.EvokedArray创建Evoked对象,创建时直接构建numpy数组即可,数组的形状必须是`(n_epochs, n_chans, n_times)`  
+
+2.数据对应的单位  
+V:eeg,eog,seeg,emg,ecg,bio,ecog
+T:mag
+T/m:grad
+M:hbo,hbr
+Am:dipole
+AU:misc
+
+### 3.4.2 案例1  
+1.引入依赖  
+```python
+import mne
+import numpy as np
+import matplotlib.pyplot as plt
+```
+
+2.构建数据  
+构建一个大小为10x5x200的三维数组,数组中数据是随机数,第一维数据表示:10epochs、第二维数据表示:5channels、第三维数据表示:2 seconds per epoch;正好对应`(n_epochs, n_chans, n_times)`  
+```python
+# 采样频率
+sfreq = 100
+data = np.random.randn(10, 5, sfreq * 2)
+
+# 创建一个info结构
+info = mne.create_info(
+    ch_names=['MEG1', 'MEG2', 'EEG1', 'EEG2', 'EOG'],
+    ch_types=['grad', 'grad', 'eeg', 'eeg', 'eog'],
+    sfreq=sfreq
+)
+```
+
+3.创建evoked对象  
+利用mne.EvokedArray创建Evoked对象  
+```python
+# tmin:event开始前的时间,如果未指定,则默认为0
+# 设置事件开始前时间为-0.1s
+tmin = -0.1
+# 对数据求平均
+data_evoked = data.mean(0)
+# epochs的数量
+nave = data.shape[0]
+# 给evoked起一个名称
+comment = "Smiley faces"
+# 利用mne.EvokedArray创建Evoked对象
+evoked_array = mne.EvokedArray(data_evoked, info, tmin,
+                               comment=comment, nave=nave)
+print(evoked_array)
+_ = evoked_array.plot(time_unit='s')
+```
+
+4.运行结果  
+![Evoke](resources/MNE/015.png)  
+
+### 3.4.3 案例2  
+1.代码  
+```python
+import numpy as np
+import neo
+
+import mne
+import matplotlib.pyplot as plt
+
+# 设置event id,用来识别events.
+event_id = 1
+# 第一列表示样本编号
+events = np.array([[200, 0, event_id],
+                   [1200, 0, event_id],
+                   [2000, 0, event_id]])  # List of three arbitrary events
+
+sfreq = 1000  # 采样频率
+times = np.arange(0, 10, 0.001)  # Use 10000 samples (10s)
+
+sin = np.sin(times * 10)  # 乘以 10 缩短周期
+cos = np.cos(times * 10)
+
+"""
+利用sin和cos创建一个2个通道的700 ms epochs的数据集
+只要是(n_epochs, n_channels, n_times)形状的数据,都可以被用来创建
+"""
+epochs_data = np.array([[sin[:700], cos[:700]],
+                        [sin[1000:1700], cos[1000:1700]],
+                        [sin[1800:2500], cos[1800:2500]]])
+
+ch_names = ['sin', 'cos']
+ch_types = ['mag', 'mag']
+info = mne.create_info(ch_names=ch_names, sfreq=sfreq, ch_types=ch_types)
+
+nave = len(epochs_data)  # Number of averaged epochs
+evoked_data = np.mean(epochs_data, axis=0)
+
+evokeds = mne.EvokedArray(evoked_data, info=info, tmin=-0.2,
+                          comment='Arbitrary', nave=nave)
+
+picks = mne.pick_types(info, meg=True, eeg=False, misc=False)
+
+evokeds.plot(picks=picks, show=True, units={'mag': '-'},
+             titles={'mag': 'sin and cos averaged'}, time_unit='s')
+plt.show()
+```
+
+2.运行结果  
+![手动创建evoke](resources/MNE/016.png)  
+
+# 4.Python机器学习算法随机森林判断睡眠类型  
+**目录:**  
+4.1 概述  
+4.2 实战  
+
+## 4.1 概述  
+1.概述  
+本章通过对多导睡眠图数据(Polysomnography,PSG)进行睡眠阶段的分类来判断睡眠的类型  
+训练阶段使用Alice的睡眠数据进行训练,测试阶段使用训练结果对Bob的睡眠数据进行测试,判断其睡眠类型  
+
+2.多导睡眠图  
+<font color="#FFC800">多导睡眠图</font>(Polysomnography,PSG)又称睡眠脑电图,主要用于睡眠和梦境研究以及抑郁症和睡眠呼吸暂停综合征的诊断;多导睡眠图是通过不同部位的生物电或通过不同传感获得生物讯号,经前置放大,输出为不同的电讯号,记录出不同的图形以供分析  
+
+3.数据集介绍  
+本案例用的数据是来自于PhysioNet上关于健康受试者的年龄对睡眠影响研究的公开数据集的一个子集mne.datasets.sleep_physionet.age.fetch_data可以下载PhysioNet数据集的子数据集  
+该子数据集中包含20位受试者的实验数据,记录当时年龄为25-34岁的10位男性和10位女性的实验数据;由于受试者13的第二个记录遗失了,所以除了受试者13以外,每个受试者都有两次夜间记录  
+
+4.数据集标签  
+Sleep Physionet数据集使用8个标签进行标注,代表8个阶段  
+Wake (W),Stage 1,Stage 2,Stage 3,Stage 4,REM(R),Movement time(M),Stage(?). Stage(?)-(not scored)  
+上述标签的含义分别为:  
+唤醒-Wake(W)、第1阶段、第2阶段、第3阶段、第4阶段,对应于从轻度睡眠到深度睡眠的范围  
+REM睡眠(R),其中REM是Rapid Eye的缩写,表示快速眼运动睡眠  
+运动(M)和阶段(?)的任何未得分部分
+
+## 4.2 实战  
+1.引入依赖  
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+import mne
+from mne.datasets.sleep_physionet.age import fetch_data
+from mne.time_frequency import psd_welch
+
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score
+from sklearn.metrics import confusion_matrix
+from sklearn.metrics import classification_report
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer
+```
+
+2.加载数据  
+这里从两个主题下载数据,最终目标是获得时间片段(epoch)以及相关的地面真理,MNE提供了`mne.datasets.sleep_physionet.age.fetch_data()`可以方便地从Sleep Physionet数据集下载数据,给定主题和记录的列表,提取程序将下载数据并为每个主题提供数据  
+其中PSG.edf文件数据包含多导睡眠图,来自EEG头盔的原始数据、Hypnogram.edf文件数据包含专家记录的注释  
+然后将这两个对象合并到mne.io.Raw对象中,就可以根据注释的描述提取事件以获得时间片段(epochs)  
+```python
+"""
+可以通过
+mne.datasets.sleep_physionet.age.fetch_data(subjects,recording,path)
+来获取PhysioNet多导睡眠图数据集文件.
+subjects:表示想要使用哪些受试者对象,可供选择的受试者对象范围为0-19.
+recording:表示夜间记录的编号(索引),有效值为:[1]、[2]或[1、2];因为一共只有两晚
+path:PhysioNet数据的存放地址,如果没有给定,则加载默认存放数据的地址；
+如果默认存放数据集的地址不存在数据,则从网络中下载相关数据.
+"""
+# 选择两个受试者实验对象ALICE, BOB(该名字并非实验中的真实名,这里是为了方便才临时取的名字)
+ALICE, BOB = 0, 1
+# 加载ALICE, BOB的实验数据文件,subjects本质传入的是索引值(对应受试者编号)
+[alice_files, bob_files] = fetch_data(subjects=[ALICE, BOB], recording=[1])
+
+# 通道名称映射
+mapping = {'EOG horizontal': 'eog',
+           'Resp oro-nasal': 'misc',
+           'EMG submental': 'misc',
+           'Temp rectal': 'misc',
+           'Event marker': 'misc'}
+
+#读取ALICE的edf文件,和其对应的注释文件
+raw_train = mne.io.read_raw_edf(alice_files[0])
+annot_train = mne.read_annotations(alice_files[1])
+
+raw_train.set_annotations(annot_train, emit_warning=False)
+raw_train.set_channel_types(mapping)
+
+# 绘制从0s开始,时间窗口长度为40s的连续通道数据波形图
+raw_train.plot(duration=40, scalings='auto')
+plt.show()
+```
+绘制结果如下  
+![加载数据](resources/MNE/017.png)  
+
+2.1 事件
+这里仅使用5个阶段,Wake (W),Stage 1,Stage 2,Stage 3,Stage 4,REM(R),所以这里使用`mne.events_from_annotations()`中的`event_id`参数来选择感兴趣的事件,并将事件标识符与每个事件相关联,在上述代码新增如下内容  
+```python
+# 睡眠表示与事件映射
+annotation_desc_2_event_id = {'Sleep stage W': 1,
+                              'Sleep stage 1': 2,
+                              'Sleep stage 2': 3,
+                              'Sleep stage 3': 4,
+                              'Sleep stage 4': 4,
+                              'Sleep stage R': 5}
+
+events_train, _ = mne.events_from_annotations(
+    raw_train, event_id=annotation_desc_2_event_id, chunk_duration=30.)
+
+# 创建一个新的event_id以统一 阶段3和4
+event_id = {'Sleep stage W': 1,
+            'Sleep stage 1': 2,
+            'Sleep stage 2': 3,
+            'Sleep stage 3/4': 4,
+            'Sleep stage R': 5}
+
+# 绘制事件数据
+mne.viz.plot_events(events_train, event_id=event_id,
+                    sfreq=raw_train.info['sfreq'])
+
+# 保留颜色代码以便进一步绘制
+stage_colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
+```
+![睡眠表示与事件映射](resources/MNE/018.png)  
+
+2.2 根据注释中的事件从数据创建epochs(时间片段)  
+```python
+tmax = 30. - 1. / raw_train.info['sfreq']  # tmax in included
+# 所创建的是时间从tmin=0开始,到tmax为止的epochs
+epochs_train = mne.Epochs(raw=raw_train, events=events_train,
+                          event_id=event_id, tmin=0., tmax=tmax, baseline=None)
+
+print(epochs_train)
+"""
+输出结果如下
+2650 matching events found
+No baseline correction applied
+0 projection items activated
+<Epochs | 2650 events (good & bad), 0 – 29.99 s (baseline off), ~10 KiB, data not loaded,
+ 'Sleep stage W': 1997
+ 'Sleep stage 1': 58
+ 'Sleep stage 2': 250
+ 'Sleep stage 3/4': 220
+ 'Sleep stage R': 125>
+"""
+```
+
+3.加载Bob的数据作为测试数据  
+按照上述相同的步骤来获取Bob的测试数据  
+```python
+raw_test = mne.io.read_raw_edf(bob_files[0])
+annot_test = mne.read_annotations(bob_files[1])
+raw_test.set_annotations(annot_test, emit_warning=False)
+raw_test.set_channel_types(mapping)
+events_test, _ = mne.events_from_annotations(
+    raw_test, event_id=annotation_desc_2_event_id, chunk_duration=30.)
+epochs_test = mne.Epochs(raw=raw_test, events=events_test, event_id=event_id,
+                         tmin=0., tmax=tmax, baseline=None)
+
+print(epochs_test)
+```
+
+4.特征工程  
+观察不同睡眠阶段的功率谱密度(PSD)图,可以看到不同睡眠阶段具有不同的特征,这些签名在Alice和Bob的数据中保持相似  
+在本节的其余部分中,将基于特定频带中的相对功率来创建EEG特征,以捕获数据中睡眠阶段之间的差异  
+```python
+ALICE, BOB = 0, 1
+[alice_files, bob_files] = fetch_data(subjects=[ALICE, BOB], recording=[1])
+mapping = {'EOG horizontal': 'eog',
+           'Resp oro-nasal': 'misc',
+           'EMG submental': 'misc',
+           'Temp rectal': 'misc',
+           'Event marker': 'misc'}
+raw_train = mne.io.read_raw_edf(alice_files[0])
+annot_train = mne.read_annotations(alice_files[1])
+
+raw_train.set_annotations(annot_train, emit_warning=False)
+raw_train.set_channel_types(mapping)
+annotation_desc_2_event_id = {'Sleep stage W': 1,
+                              'Sleep stage 1': 2,
+                              'Sleep stage 2': 3,
+                              'Sleep stage 3': 4,
+                              'Sleep stage 4': 4,
+                              'Sleep stage R': 5}
+events_train, _ = mne.events_from_annotations(
+    raw_train, event_id=annotation_desc_2_event_id, chunk_duration=30.)
+event_id = {'Sleep stage W': 1,
+            'Sleep stage 1': 2,
+            'Sleep stage 2': 3,
+            'Sleep stage 3/4': 4,
+            'Sleep stage R': 5}
+stage_colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
+tmax = 30. - 1. / raw_train.info['sfreq']  # tmax in included
+epochs_train = mne.Epochs(raw=raw_train, events=events_train,
+                          event_id=event_id, tmin=0., tmax=tmax, baseline=None)
+print(epochs_train)
+raw_test = mne.io.read_raw_edf(bob_files[0])
+annot_test = mne.read_annotations(bob_files[1])
+raw_test.set_annotations(annot_test, emit_warning=False)
+raw_test.set_channel_types(mapping)
+events_test, _ = mne.events_from_annotations(
+    raw_test, event_id=annotation_desc_2_event_id, chunk_duration=30.)
+epochs_test = mne.Epochs(raw=raw_test, events=events_test, event_id=event_id,
+                         tmin=0., tmax=tmax, baseline=None)
+print(epochs_test)
+# 下面这部分是新增代码
+fig, (ax1, ax2) = plt.subplots(ncols=2)
+
+# iterate over the subjects
+stages = sorted(event_id.keys())
+for ax, title, epochs in zip([ax1, ax2],
+                             ['Alice', 'Bob'],
+                             [epochs_train, epochs_test]):
+
+    for stage, color in zip(stages, stage_colors):
+        epochs[stage].plot_psd(area_mode=None, color=color, ax=ax,
+                               fmin=0.1, fmax=20., show=False,
+                               average=True, spatial_colors=False)
+    ax.set(title=title, xlabel='Frequency (Hz)')
+ax2.set(ylabel='uV^2/hz (dB)')
+ax2.legend(ax2.lines[2::3], stages)
+plt.tight_layout()
+plt.show()
+```
+![特征工程](resources/MNE/019.png)  
+
+5.设计scikit-learn转换器  
+创建一个函数,根据特定频带中的相对功率提取脑电图特征,从而能够根据脑电图信号预测睡眠阶段
+```python
+def eeg_power_band(epochs):
+    """脑电相对功率带特征提取
+    该函数接受一个mne.Epochs对象,
+    并基于与scikit-learn兼容的特定频带中的相对功率创建EEG特征。
+    Parameters
+    ----------
+    epochs : Epochs
+        The data.
+    Returns
+    -------
+    X : numpy array of shape [n_samples, 5]
+        Transformed data.
+    """
+    # 特定频带
+    FREQ_BANDS = {"delta": [0.5, 4.5],
+                  "theta": [4.5, 8.5],
+                  "alpha": [8.5, 11.5],
+                  "sigma": [11.5, 15.5],
+                  "beta": [15.5, 30]}
+
+    spectrum = epochs.compute_psd(method='welch', picks='eeg',
+                                  fmin=0.5, fmax=30.)
+    psds, freqs = spectrum.get_data(return_freqs=True)
+    # 归一化 PSDs
+    psds /= np.sum(psds, axis=-1, keepdims=True)
+
+    X = []
+    for fmin, fmax in FREQ_BANDS.values():
+        psds_band = psds[:, :, (freqs >= fmin) & (freqs < fmax)].mean(axis=-1)
+        X.append(psds_band.reshape(len(psds), -1))
+
+    return np.concatenate(X, axis=1)
+```
+
+6.根据Alice的数据来预测Bob的睡眠阶段  
+使用scikit-learn进行多分类,下面展示了解决如何从Alice的数据中预测Bob的睡眠阶段并尽可能避免重复样板代码的问题,这里将利用sckit-learn的Pipeline和FunctionTransformer,下面的代码最终预测结果为86.1%  
+*补充:Pipeline可以将许多算法模型串联起来,可以用于把多个estamitors级联成一个estamitor,比如将特征提取、归一化、分类组织在一起形成一个典型的机器学习问题工作流,FunctionTransformer将python函数转换为与estamitor兼容的对象*  
+```python
+pipe = make_pipeline(FunctionTransformer(eeg_power_band, validate=False),
+                     RandomForestClassifier(n_estimators=100, random_state=42))
+# 训练
+y_train = epochs_train.events[:, 2]
+pipe.fit(epochs_train, y_train)
+
+# 预测
+y_pred = pipe.predict(epochs_test)
+
+# 评估准确率
+y_test = epochs_test.events[:, 2]
+acc = accuracy_score(y_test, y_pred)
+
+print("Accuracy score: {}".format(acc))
+"""
+输出的结果为  
+0 bad epochs dropped
+Effective window size : 20.480 (s)
+Accuracy score: 0.8615274803711634
+"""
+```
+
+7.查看分析报告  
+添加代码查看分析报告做进一步分析  
+```python
+print(classification_report(y_test, y_pred, target_names=event_id.keys()))  
+"""
+输出结果为  
+                 precision    recall  f1-score   support
+
+  Sleep stage W       0.88      1.00      0.94      1856
+  Sleep stage 1       0.08      0.04      0.05       109
+  Sleep stage 2       0.90      0.77      0.83       562
+Sleep stage 3/4       0.80      0.92      0.86       105
+  Sleep stage R       0.61      0.18      0.27       170
+
+       accuracy                           0.86      2802
+      macro avg       0.65      0.58      0.59      2802
+   weighted avg       0.83      0.86      0.84      2802
+"""
+```
+从分类报告中可以看出,Bob的每个阶段训练测试样本,以及对应的睡眠阶段的精度;比如W阶段的精度为86%,测试样本为1856,测试总样本为2802,也可以看到其他一些指标比如召回率和F1值  
 
 
 
