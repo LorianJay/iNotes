@@ -3,6 +3,8 @@
 2.MNE中数据结构Epoch及其创建方法  
 3.MNE中数据结构Evoked及其对象创建  
 4.Python机器学习算法随机森林判断睡眠类型  
+5.Python读取.set文件和.locs文件  
+6.Python读取.edf文件  
 A.附录  
 
 # 1.MNE中数据结构Raw及其用法简介  
@@ -1024,8 +1026,343 @@ Sleep stage 3/4       0.80      0.92      0.86       105
 ```
 从分类报告中可以看出,Bob的每个阶段训练测试样本,以及对应的睡眠阶段的精度;比如W阶段的精度为86%,测试样本为1856,测试总样本为2802,也可以看到其他一些指标比如召回率和F1值  
 
+# 5.Python读取.set文件和.locs文件  
+**目录:**  
+5.1 概述  
+5.2 .set文件读取  
 
 
+## 5.1 概述  
+1.概述  
+本案例主要介绍如何读取eeglab示例文件.set以及.locs文件  
+`.set`文件记录的是采集的信息,主要内容包括通道数,事件数,开始时间与结束时间等  
+`.locs`文件记录的是电极位置信息  
+
+2.下载EEGLAB  
+访问EEGLAB的[官网](https://sccn.ucsd.edu/eeglab/),然后点击左侧的download随便写一点信息下载就可以了,下载后记得解压拷贝数据集路径  
+
+## 5.2 .set文件读取  
+1.读取方式  
+mne中使用`mne.io.read_raw_eeglab()`读取`.set`文件  
+
+2.read_raw_eeglab函数概述  
+```python
+mne.io.read_raw_eeglab(input_fname,montage='deprecated',eog=(),preload=False,uint16_codec=None,verbose=None) return RawEEGLAB();
+```
+
+3.参数解释
+* input_fname:.set文件的存放路径
+* montage='deprecated':该参数已经舍弃了,现在它的功能可以通过set_montage方法来实现;  
+* eog:指定eog通道的通道名称或索引,如果设置为auto,则使用包含eog和eye的通道名称,默认情况为空元组,`eog=()`表示的默认值为空元组  
+* preload:是否预加载,类型str或者bool如果为True,则数据将预加载到内存中,以满足更快速的索引
+* uint16_codec:类型str或者None允许指定读取字符数组时应用的编解码器(比如"latin1"或者"utf-8")  
+
+4.案例  
+
+4.1 引入依赖  
+```python
+import mne
+import matplotlib.pyplot as plt
+```
+
+4.2 使用mne.io.read_raw_eeglab函数  
+利用mne.io.read_raw_eeglab函数来读取.set文件  
+```python
+# 数据集路径
+fname = "/home/lorianjay/root/document/ComputerScience/DataSet/eeglab/sample_data/eeglab_data.set"
+
+# 通过mne.io.read_raw_eeglab来读取.set文件,得到原始数据对象
+raw = mne.io.read_raw_eeglab("Eeglab_data.set",preload=False)
+```
+
+4.3 绘制从第5s开始,5s时间窗口长的原始数据  
+```python
+"""
+绘制从第5s开始,5s时间窗口长的原始数据
+
+start:指定开始绘制的时间
+duration:要绘制的时间窗口(绘制多长时间的数据)
+
+从该图中可以看出每个通道的数据波动情况,可以通过设置duration的大小来放大或缩小
+
+这个有点类似于eeglab中,放大缩小功能
+这里相同大小的窗口显示更短时间的数据,相当于eeglab中的选中数据进行放大,反之,即缩小
+"""
+raw.plot(start=5, duration=5)
+plt.show()
+```
+![set文件读取](resources/MNE/020.png)  
+
+
+4.4 将时间窗口设置为1  
+```python
+# 设置duration=1,相当于放大
+raw.plot(start=5, duration=1)
+plt.show()
+```
+![时间窗口为1](resources/MNE/021.png)  
+*提示:这里说的放大和缩小是什么意思,其实就是说当前显示的窗口大小是固定的,同一个窗口你要显示的时间窗口越长即内容越多是不是图像内容就需要缩小,要显示的时间窗口越小即内容越少是不是图像就显得越大,就是这个意思*  
+
+5.读取Raw数据  
+可以发现通过`read_raw_eeglab`方法得到的数据实际上就是一开始介绍的Raw数据结构,也就是说在EEG,Raw实际上是一种基础的数据结构;参考[[MNE#1mne中数据结构raw及其用法简介]]  
+通常Raw数据的访问方式为`data, times = raw[picks, time_slice]`其中picks是根据条件挑选出来的索引,time_slice是时间片  
+```python
+# 获取1-3秒内的EEG数据(单位是频率,这个在前面的章节也介绍过了,可以回看)
+# 获取前5条,时间从1秒开始到3秒为止的数据,对应代码为raw[:5,int(sfreq*1):int(sfreq*3)]
+sfreq = raw.info['sfreq']
+data, times = raw[:5, int(sfreq * 1):int(sfreq * 3)]
+plt.plot(times, data.T)
+plt.show()
+```
+![Raw数据](resources/MNE/022.png)  
+
+## 5.3 .locs文件读取  
+1.首先查看原始数据中的通道名称  
+```python
+import os
+import mne
+import matplotlib.pyplot as plt
+
+fname = "/home/lorianjay/root/document/ComputerScience/DataSet/eeglab/sample_data/eeglab_data.set"
+
+# 通过mne.io.read_raw_eeglab来读取.set文件,得到原始数据对象
+raw = mne.io.read_raw_eeglab(fname, preload=False)
+
+# 原始数据的通道
+print(raw.info['ch_names'])
+# 输出结果为:['FPz', 'EOG1', 'F3', 'Fz', 'F4', 'EOG2', 'FC5', 'FC1', 'FC2', 'FC6', 'T7', 'C3', 'C4', 'Cz', 'T8', 'CP5', 'CP1', 'CP2', 'CP6', 'P7', 'P3', 'Pz', 'P4', 'P8', 'PO7', 'PO3', 'POz', 'PO4', 'PO8', 'O1', 'Oz', 'O2']
+```
+
+~~2.映射电极位置~~  
+*提示:教程中的结果打印出来并不是电极位置,所以原教程这里对原始数据中的通道名进行了重命名操作,而我这里的代码直接就是电极位置了,所以本节理论上没有参考价值了*  
+```python
+mapping = {
+    'EEG 000': 'FPz', 'EEG 001': 'EOG1', 'EEG 002': 'F3', 'EEG 003': 'Fz',
+    'EEG 004': 'F4', 'EEG 005': 'EOG2', 'EEG 006': 'FC5', 'EEG 007': 'FC1',
+    'EEG 008': 'FC2', 'EEG 009': 'FC6', 'EEG 010': 'T7', 'EEG 011': 'C3',
+    'EEG 012': 'C4', 'EEG 013': 'Cz', 'EEG 014': 'T8', 'EEG 015': 'CP5',
+    'EEG 016': 'CP1', 'EEG 017': 'CP2', 'EEG 018': 'CP6', 'EEG 019': 'P7',
+    'EEG 020': 'P3', 'EEG 021': 'Pz', 'EEG 022': 'P4', 'EEG 023': 'P8',
+    'EEG 024': 'PO7', 'EEG 025': 'PO3', 'EEG 026': 'POz', 'EEG 027': 'PO4',
+    'EEG 028': 'PO8', 'EEG 029': 'O1', 'EEG 030': 'Oz', 'EEG 031': 'O2'
+}
+# 根据映射名对原始数据中的通道名进行重命名
+raw.rename_channels(mapping)
+```
+
+3.读取locs文件  
+利用`mne.channels.read_custom_montage()`读取`.locs`文件  
+```python
+import os
+import mne
+import matplotlib.pyplot as plt
+
+basePath = "/home/lorianjay/root/document/ComputerScience/DataSet/eeglab/sample_data"
+
+# 通过mne.io.read_raw_eeglab来读取.set文件,得到原始数据对象
+raw = mne.io.read_raw_eeglab(os.path.join(basePath, "eeglab_data.set"), preload=False)
+
+# 读取.locs文件,.locs文件记录的是电极头皮位置
+montage = mne.channels.read_custom_montage(os.path.join(basePath, "eeglab_chan32.locs"))
+# 设置脑电图中传感器配置(电极位置配置)
+raw.set_montage(montage)
+
+# 打印设置电极位置后的通道名
+print(raw.info['ch_names'])
+# 输出结果为 ['FPz', 'EOG1', 'F3', 'Fz', 'F4', 'EOG2', 'FC5', 'FC1', 'FC2', 'FC6', 'T7', 'C3', 'C4', 'Cz', 'T8', 'CP5', 'CP1', 'CP2', 'CP6', 'P7', 'P3', 'Pz', 'P4', 'P8', 'PO7', 'PO3', 'POz', 'PO4', 'PO8', 'O1', 'Oz', 'O2']
+```
+
+4.绘制电极位置  
+```python
+# 绘制电极位置(在3的基础上添加如下代码)
+raw.plot_sensors()
+plt.show()
+```
+![绘制电极位置](resources/MNE/023.png)  
+
+5.绘制通道图并在对应位置上显示通道名称  
+```python
+# 绘制通道位置图,并对应位置上显示通道名称(把4的代码改成下述代码)
+raw.plot_sensors(show_names=True)
+plt.show()
+```
+![绘制通道+位置](resources/MNE/024.png)  
+
+6.绘制各通道的功率谱密度  
+
+6.1 案例1  
+```python
+# 绘制各通道的功率谱密度(将上述代码替换)
+raw.plot_psd()
+plt.show()
+```
+![绘制各通道的功率谱密度](resources/MNE/025.png)  
+
+6.2 案例2  
+```python
+# 绘制采样频率在30Hz到64Hz之间,且只考虑40s到50s之间的所有通道的PSD
+raw.plot_psd(fmin=30, fmax=64, tmin=40,tmax=50.0,spatial_colors=True)
+plt.show()
+```
+![控制采样频率](resources/MNE/026.png)  
+
+6.3 案例3  
+```python
+# 绘制采样频率在30Hz到64Hz之间,且只考虑40s到50s之间的所有通道的平均PSD
+raw.plot_psd(fmin=30, fmax=64, tmin=40,tmax=50.0,average=True)
+plt.show()
+```
+![控制采样频率+平均](resources/MNE/027.png)  
+
+# 6.Python读取.edf文件  
+**目录:**  
+6.1 概述  
+6.2 读取EDF文件  
+
+## 6.1 概述  
+1.概述  
+EDF全称European Data Format,是一种标准<font color="#FF00FF">文件格式</font>,用于交换和存储医疗时间序列,该格式文件能够<font color="#00FF00">存储多通道的数据,允许每个信号拥有不同的采样频率</font>  
+在内部,它包括标题和一个或多个数据记录,标题包含一些一般信息(患者标识,开始时间等)以及每个信号的技术规格(校准,采样率,过滤等),编码为ASCII字符,数据记录包含小端16位整数的样本,因此<font color="#00FF00">EDF也是多导睡眠图(PSG)录音的流行格式</font>  
+
+## 6.2 读取EDF文件  
+1.方法原型  
+python读取edf文件,可以通过mne实现  
+```python
+mne.io.read_raw_edf(input_fname,
+                    montage='deprecated', 
+                    eog=None,
+                    misc=None,
+                    stim_channel='auto',
+                    exclude=(), 
+                    preload=False, 
+                    verbose=None)
+```
+* input_fname:edf文件存放地址
+* montage='deprecated':已弃用
+* eog:通道名称或应指定为EOG通道的索引列表,值应对应于文件中的电极,默认为无
+* misc:通道名称或应指定为MISC通道的索引列表,值应对应于文件中的电极,默认为无
+* stim_channel:默认为"auto",这意味着将名为"status"或"trigger"(不区分大小写)的通道设置为STIM
+    * 如果为str(或str列表),则所有与名称匹配的通道均设置为STIM;
+    * 如果为int(或int列表),则将对应于索引的通道设置为STIM
+* exclude:要排除的通道名称,这在读取具有不同采样率的数据时会有所帮助,以避免不必要的重采样
+* preload:如果为True,则数据将被预加载到内存中(这样可以加快数据的索引)
+  * 如果preload是字符串,则该字符串为数据存放在硬盘中的路径地址(速度较慢,需要较少的内存)
+
+2.引入依赖  
+```python
+import mne
+from mne.datasets import eegbci
+import matplotlib.pyplot as plt
+```
+
+3.加载edf文件  
+```python
+# 下载受试者1的第3段数据（约2分钟,包含事件标记）
+raw_fnames = eegbci.load_data(subjects=1, runs=[3])
+raw = mne.io.read_raw_edf(raw_fnames[0], preload=False)
+```
+*提示:原教程的文件实际上是没有的,所以这里使用PhysioNet的EEG Motor Movement/Imagery数据集*  
+
+4.获取原始数据中的事件  
+```python
+events_from_annot, event_dict = mne.events_from_annotations(raw)
+print(event_dict)
+print(events_from_annot)
+# 输出结果为  
+# Used Annotations descriptions: ['T0', 'T1', 'T2']
+# {'T0': 1, 'T1': 2, 'T2': 3}
+# [[    0     0     1]
+# [  672     0     3]
+# [ 1328     0     1]
+# [ 2000     0     2]
+# [ 2656     0     1]
+# [ 3328     0     2]
+# [ 3984     0     1]
+# [ 4656     0     3]
+# [ 5312     0     1]
+# [ 5984     0     3]
+# [ 6640     0     1]
+# [ 7312     0     2]
+# [ 7968     0     1]
+# [ 8640     0     2]
+# [ 9296     0     1]
+# [ 9968     0     3]
+# [10624     0     1]
+# [11296     0     2]
+# [11952     0     1]
+# [12624     0     3]
+# [13280     0     1]
+# [13952     0     3]
+# [14608     0     1]
+# [15280     0     2]
+# [15936     0     1]
+# [16608     0     2]
+# [17264     0     1]
+# [17936     0     3]
+# [18592     0     1]
+# [19264     0     2]]
+```
+可以发现事件ID有1,2,3分别对应注释['T0','T1','T2']一共有30个事件  
+上述代码中的字典,左侧的是对应注释,右侧的是ID  
+
+5.根据事件ID获取对应事件  
+```python
+# 字典,左侧的是对应注释,右侧的是ID  
+custom_mapping = {'T1': 2, 'T2': 3}
+(events_from_annot,event_dict) = mne.events_from_annotations(raw,event_id=custom_mapping)
+print(event_dict)
+print(events_from_annot)
+# 输出结果为
+# Used Annotations descriptions: ['T1', 'T2']
+# {'T1': 2, 'T2': 3}
+# [[  672     0     3]
+#  [ 2000     0     2]
+#  [ 3328     0     2]
+#  [ 4656     0     3]
+#  [ 5984     0     3]
+#  [ 7312     0     2]
+#  [ 8640     0     2]
+#  [ 9968     0     3]
+#  [11296     0     2]
+#  [12624     0     3]
+#  [13952     0     3]
+#  [15280     0     2]
+#  [16608     0     2]
+#  [17936     0     3]
+#  [19264     0     2]]
+```
+
+6.绘制事件图  
+
+6.1 fig  
+```python
+fig = mne.viz.plot_events(events_from_annot, sfreq=raw.info['sfreq'],first_samp=raw.first_samp, event_id=event_dict)
+fig.subplots_adjust(right=0.7)
+```
+![fig](resources/MNE/028.png)  
+
+6.2 epoch  
+```python
+epochs = mne.Epochs(raw, events=events_from_annot, event_id=event_dict)
+epochs.plot_image()
+```
+![epoch](resources/MNE/029.png)  
+
+6.3 raw数据  
+```python
+# 获取采样频率
+sfreq = raw.info['sfreq']
+# 获取索引为m到n的样本,每个样本从第k次到第h次.
+# data,times=raw[m:n,k:h]
+# 其中data为索引为m到n的样本,每个样本从第k次到第h次.
+# times是以第k次采样的时间作为开始时间,第h次采样时的时间为结束时间的时间数组
+data, times = raw[:3, int(sfreq * 1):int(sfreq * 3)]
+plt.plot(times, data.T)
+plt.title("Sample channels")
+plt.show()
+```
+![Raw数据](resources/MNE/030.png)  
+*解释:获取0-2一共3个样本,获取每个样本的第1秒到第3秒的数据*  
 
 
 
