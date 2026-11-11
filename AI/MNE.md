@@ -5,6 +5,7 @@
 4.Python机器学习算法随机森林判断睡眠类型  
 5.Python读取.set文件和.locs文件  
 6.Python读取.edf文件  
+7.参考电极简介  
 A.附录  
 
 # 1.MNE中数据结构Raw及其用法简介  
@@ -948,7 +949,7 @@ plt.show()
 def eeg_power_band(epochs):
     """脑电相对功率带特征提取
     该函数接受一个mne.Epochs对象,
-    并基于与scikit-learn兼容的特定频带中的相对功率创建EEG特征。
+    并基于与scikit-learn兼容的特定频带中的相对功率创建EEG特征;
     Parameters
     ----------
     epochs : Epochs
@@ -987,7 +988,7 @@ pipe = make_pipeline(FunctionTransformer(eeg_power_band, validate=False),
                      RandomForestClassifier(n_estimators=100, random_state=42))
 # 训练
 y_train = epochs_train.events[:, 2]
-pipe.fit(epochs_train, y_train)
+pipe.fit(epochs_train, y_train) 
 
 # 预测
 y_pred = pipe.predict(epochs_test)
@@ -1257,7 +1258,7 @@ import matplotlib.pyplot as plt
 
 3.加载edf文件  
 ```python
-# 下载受试者1的第3段数据（约2分钟,包含事件标记）
+# 下载受试者1的第3段数据(约2分钟,包含事件标记)
 raw_fnames = eegbci.load_data(subjects=1, runs=[3])
 raw = mne.io.read_raw_edf(raw_fnames[0], preload=False)
 ```
@@ -1363,6 +1364,82 @@ plt.show()
 ```
 ![Raw数据](resources/MNE/030.png)  
 *解释:获取0-2一共3个样本,获取每个样本的第1秒到第3秒的数据*  
+
+# 7.参考电极简介  
+**目录:**  
+7.1 概述  
+7.2 设置脑电图参考  
+7.3 参考电极的案例  
+
+
+## 7.1 概述  
+1.参考电极  
+安置在头皮上的电极为<font color="#FF00FF">作用电极</font>(active electrode),放置在身体相对<font color="#FF00FF">零电位点</font>的电极即为<font color="#FF00FF">参考电极</font>(reference electrode),也称为标准电极,<font color="#00FF00">记录到的脑电信号即是作用电极与参考电极的差值(电位差)</font>  
+*提示:脑电记录的是<font color="#FF00FF">电位差</font>*  
+
+2.零电位点理论  
+如果身体上真有一个<font color="#FF00FF">零电位点</font>,将参考电极放置于这个点,那么头皮电极与它之间的电位差,就等于头皮电极自身电位变化的绝对值;但这个零电位点在理论上指的是机体浸在电解质液中时、距离机体无限远的点-所以现实中根本拿不到  
+所以现实只能取"距离脑尽可能远"的身体某一点作参考,如果选躯干或四肢,脑电中就会混进波幅比脑电大的多的心电,所以实际选的是<font color="#00FF00">耳垂、鼻尖、锁骨、乳突</font>这些"离脑不算太远、又相对远离心脏"的位置  
+但其实上述这些位置也有缺点,比如:鼻尖参考电极由于易出汗而产生基线不稳的伪迹,乳突部、下颌部等参考电极也可引起心电图、血管波动等伪迹;耳垂电极可能很容易移动,信号与头部同侧的电极更相似  
+也可采用Cz附近的记录点作为参考电极,将M1和M2两个乳突位置也作为脑电记录点,这样有助于系统观察乳突部的脑电特征  
+
+3.硬件层面  
+即使操作者没有专门指定哪个电极作参考,EEG记录硬件仍然会自动把某个头皮电极当作参考,记录软件对此有两种处理方式:  
+(1) 显示出来:该参考电极对应的通道显示为一条完全平坦的线(因为自己减自己等于零)  
+(2) 不显示:软件在显示前先减去所有信号的平均值(平均参考),于是看起来好像"没有参考电极"一样  
+
+## 7.2 设置脑电图参考  
+1.概述  
+本节介绍如何在MNE-Python中设置或更改EEG参考  
+
+2.代码示例  
+```python
+# 指定用于EEG信号的参考
+set_eeg_reference(self, 
+                  ref_channels='average',
+                  projection=False, 
+                  ch_type='auto', 
+                  verbose=None)
+```
+
+3.解释  
+3.1 参数
+* `ref_channels`:参数类型为String数组或单个String
+  * 现在有很多电极,那么现在要在所有电极中选择一个或多个电极来充当参考电极,参考电极的作用就是给作用电极作差的,比如指定`ref_channels=['M1', 'M2']`则M1和M2这两个电极作为参考端去和其余电极做差,被指定为参考的电极,在结果里通常就不再作为独立的记录通道出现了
+  * 如果要应用平均参考,就在此处指定`average`(默认值),和指定具体的电极不同,`average`<font color="#00FF00">直接把所有EEG通道电位的平均值当作参考端</font>(即该平均值作为作用电极的差)  
+  * 如果指定了空列表,则表示已假定该数据已经具有正确的引用,并且MNE将不会尝试对该数据进行任何重新参考(不让作用电极发生任何改变)
+* `projection`:参数类型为bool-默认值为False
+  * 仅在`ref_channels`为`average`时才有意义
+    * 如果projection = True,则将平均参考作为projection(投影算子)添加,并且不应用于数据(后面可以使用apply_proj()方法应用)
+    * 如果projection = False,则将平均参考直接应用于数据(数据被改写)
+  * 如果ref_channels不是'average',则projection必须设置为False(即只有平均参考才支持projection形式)
+* ch_type:参数类型为String
+  指定对哪类通道做参考,可以选择的值为:`'auto'`、`'eeg'`、`'ecog'`、`'seeg'`
+  如果选择'auto',则会选择(按此顺序)找到的第一个eeg,ecog或seeg的通道类型
+
+3.1.1 projection的补充说明  
+projection投影算子,一般用于<font color="#00FF00">去除伪迹</font>,它是一个<font color="#00FF00">预先算好的线性变换规则</font>,比如执行了代码`raw.set_eeg_reference(ref_channels='average', projection=True)`后,MNE做的事情是,计算出"平均参考"这个线性变换并将其作为一个projection对象存进`raw.info['proj']`里,此时`raw.get_data()`拿到的数据完全没变化,但是projection目前已经处于已注册、未激活的状态,也就是说数据还没更改,只是往对象里面添加了一条以后可以执行的线性变换规则  
+只有当真正执行`raw.apply_proj()`的时候,MNE才会把`info['proj']`里的投影作用到数据上,数据被改写为平均参考  
+也就是说当`ref_channels`设置为`average`时,并不会立即作用平均参考这个变换,而是会看`projection`的参数,如果为False就立即将其作用到数据上,如果为True就暂时不作用等后续的`raw.apply_proj()`  
+这样的好处是在真正执行之前可检查、可删除  
+
+3.1.2 ch_type的作用  
+MNE的数据对象(Raw/Epochs/Evoked)里,通道是分类型的,比如一个文件里可能同时有,EEG通道(头皮脑电)、ECoG通道(皮层脑电,电极直接贴在皮层上)、SEEG通道(立体定向脑电,电极植入脑内)等其它通道
+`set_eeg_reference`顾名思义主要处理EEG,但MNE把它做成了通用接口可以给EEG/ECoG/SEEG任一类做参考,所以`ch_type`参数设置的就是这一次要参考哪一类通道,选`auto`的时候MNE会按固定顺序从数据里面找,找到第一个存在的类型就用它  
+
+3.2 返回值
+Raw对象实例、或Epochs对象实例、或Evoked对象实例
+
+3.3 注意事项
+* 如果请求的参考不是平均参考,则此函数将移除任何预先存在的平均参考投影
+* 在源定位期间,EEG信号应具有平均参考值
+* 为了应用参考,必须预先加载数据,如果ref_channels ='average'且projection = True,则无需执行此操作
+* 对于一般参考,如果在info['bads']中设置了错误的EEG频道,则会自动排除这它们
+
+## 7.3 参考电极的案例  
+
+
+
 
 
 
