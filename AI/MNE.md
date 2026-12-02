@@ -298,14 +298,18 @@ plt.show()
 
 
 ## 2.1 Epoch概念简介  
-*提示:epoch概念在[[DeepLearing#354-基于测试数据的评价]]中详细解释过,但是在EG中稍微有些不同*  
+*提示:epoch概念在[[DeepLearing#354-基于测试数据的评价]]中详细解释过,但是在EEG中稍微有些不同*  
 1.概述  
-<font color="#00FF00">从连续的脑电图信号中提取一些特定时间窗口的信息,这些时间窗口可以称作epochs</font>,由于EEG是连续手机的,要分析脑电事件相关的电位时,需要将信号<font color="#FFC800">切分</font>成时间片段,这些时间片段杀被锁定到某个具体事件中的时间片段  
+<font color="#00FF00">从连续的脑电图信号中提取一些特定时间窗口的信息,这些时间窗口可以称作epochs</font>,由于EEG是连续收集的,要分析脑电事件相关的电位时,需要将信号<font color="#FFC800">切分</font>成时间片段,这些时间片段被锁定到某个具体事件中的时间片段  
 比如在EEGLAB分析中,EEGLAB将连续数据视为由一个较长的时期(long epoch)组成,而将数据切分后,它由多个较小的时期(small epoch)组成  
 
 2.例子  
 假设有一个长度为60s的信号X,采样频率为1HZ,脑电信号的矩阵表示为1x60的矩阵,如果将信号划分成一些2s的信号,则将有30个epoch(也就是说,每2s对应一个epoch信号)
-在MNE中,<font color="#FF00FF">Epoch对象是一种把连续型数据作为时间段集合的表示方法</font>,形状为`(n_events,n_channels,n_times)`的数组形式  
+在MNE中,<font color="#FF00FF">Epoch对象是一种把连续型数据作为时间段集合的表示方法对象</font>,形状为`(n_events,n_channels,n_times)`的数组形式,它就相当于一个三维矩阵  
+X轴(n_events)为试次(trail),假设这里有100次试次
+Y轴(n_channels)为通道,比如3个电极,C3、Cz、C4
+Z轴(n_times)为时间,比如2秒,以250HZ为采样率就是500个点  
+比如切出100个干净的试次,那么整体形状就是(100, 3, 500)
 
 3.创建Epochs对象的方式  
 一共有三种分别是:通过Raw对象和事件事件点(event times)、通过读取.fif文件数据生成Epoch对象、通过mne.EpochsArray手动创建Epoch对象  

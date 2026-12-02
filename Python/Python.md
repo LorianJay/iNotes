@@ -333,7 +333,8 @@ print(set0 | set1) #输出{1,2}
 **目录:**  
 2.8.1 类的基本概念  
 2.8.2 魔术方法  
-
+2.8.3 类的继承  
+2.8.4 抽象类  
 
 ### 2.8.1 类的基本概念
 1.定义方式  
@@ -373,10 +374,17 @@ m.goodbye()
 *实例变量是存储在各个实例中的变量*  
 
 ### 2.8.2 魔术方法  
+**目录**  
+2.8.2.1 魔法方法概述  
+2.8.2.2 getitem方法  
+2.8.2.3 call方法  
+
+#### 2.8.2.1 魔法方法概述  
 1.概述  
 在Python中有一类特殊的方法,称为魔术方法,例如`__getitem__`、`__len__`、`__getitem__`、`__init__`方法,实际上在[[Python#281-类的基本概念]]中已经接触到了`__init__`方法,那时类的初始化方法  
 
-2.getitem方法详解  
+#### 2.8.2.2 getitem方法  
+1.getitem方法详解  
 实际上在访问字符串(或列表时),使用诸如str[1]的方法来按索引访问元素,其本质是一个语法糖,即Python会将其转为`str.__getitem__(1)`来将1作为`__getitem__`函数的参数并调用String类的此方法,下面举一个例子,注意`__getitem__`<font color="#00FF00">特殊方法只能有一个参数key,不能存在多个参数</font>  
 ```python
 class MyBox:
@@ -388,7 +396,7 @@ print(box[42])      # 输出：你取了 42
 print(box["abc"])   # 输出：你取了 abc
 ```
 
-3.双下标  
+2.双下标  
 现在对原本的函数稍加改造,之前说过`__getitem__`没办法输入多个参数,所以使用`box[42,"abc"]`来一次性传入多个参数,但其本质是通过传入<font color="#FF00FF">元组</font>来实现的,注意不是列表而是元组,虽然[1,2]这种方式确实是定义列表,但是之前说过这里的`[]`括号是语法糖,本质会转为`box.__getitem__(1,2)`,而`1,2`就是定义元组的语句,注意元组定义无需圆括号`()`,详情见[[Python#25-元组]]    
 ```python
 class MyBox:
@@ -402,11 +410,211 @@ box = MyBox()
 print(box[42,"abc"])      # 输出:你取了 42 和 abc
 ```
 
+#### 2.8.2.3 call方法  
+1.普通方法的调用  
+```python
+class PotionFactory:
+    def __init__(self, flavor):
+        self.flavor = flavor
+
+    def make(self):
+        print(f"正在酿造 {self.flavor} 口味的药水...")
+        return f"一瓶 {self.flavor} 药水"
+
+strawberry_factory = PotionFactory("草莓")
+# 调用普通方法时必须使用对象名.方法()来调用目标方法  
+bottle1 = strawberry_factory.make()  
+```
+
+2.call方法  
+其实call方法的本质就是<font color="#FF00FF">将类名作为方法名称直接调用</font>,默认调用的就是`call`方法,且`call`方法也支持输入参数  
+```python
+class PotionFactory:
+    def __init__(self, flavor):
+        self.flavor = flavor
+
+    def __call__(self, count):
+        return f"{count} 杯直接倒出来的 {self.flavor} 果汁"
+
+strawberry_factory = PotionFactory("草莓")
+
+# 直接把对象当函数调用默认就会调用
+print(strawberry_factory(5)) 
+# 输出为:5 杯直接倒出来的 草莓 果汁
+```
+
+### 2.8.3 类的继承  
+1.基本语法  
+```python
+class Animal:
+    def __init__(self, name):
+        self.name = name
+
+    def speak(self):
+        return f"{self.name} 发出声音"
+
+class Dog(Animal):          # Dog 继承 Animal
+    def speak(self):        # 重写父类方法
+        return f"{self.name} 汪汪叫"
+
+d = Dog("旺财")
+print(d.speak())            # 旺财 汪汪叫
+```
+
+Python是在类名后的括号内写父类,子类没有写`__init__`魔法方法时,自动使用父类的`__init__`,子类的同名方法会覆盖父类方法  
+
+2.调用父类方法  
+```python
+class Dog(Animal):
+    def __init__(self, name, breed):
+        super().__init__(name)   # 调用父类 __init__
+        self.breed = breed
+```
+
+3.多继承  
+```python
+class A:
+    def hello(self): return "A"
+
+class B:
+    def hello(self): return "B"
+
+class C(A, B):   # 按顺序查找：C -> A -> B
+    pass
+
+print(C().hello())   # A
+```
+Python支持多继承,方法查找遵循<font color="#00FF00">MRO</font>(方法解析顺序),可以用`C.__mro__`或`C.mro()`查看顺序,多继承容易产生菱形继承问题,实际中要谨慎使用,优先用组合代替  
+
+4.判断继承关系  
+```python
+isinstance(d, Animal)      # True,子类实例也是父类类型
+issubclass(Dog, Animal)    # True
+```
+
+5.私有属性  
+```python
+class Animal:
+    def __init__(self):
+        self.__secret = "动物的秘密"   # 双下划线开头
+        self._shy = "害羞别看"
+
+class Dog(Animal):
+    def show(self):
+        print(self.__secret)      # 会报错!
+        print(self._shy)          # 可以打印,但最好别用
+
+d = Dog()
+d.show()
+```
+在Python中,对类体内以两个下划线开头、最多一个下划线结尾的属性,例如`__secret`会被自动改写成`_[ClassName]__secret`,其中ClassName是当前属性所在的类  
+比如在`Animal`类中写`self.__secret`,实际会变成`self._Animal__secret`  
+在`Dog`类中写`self.__secret`,实际会变成`self._Dog__secret`  
+所以父类中实际存放的变量是`_Animal__secret`,而子类却去找`_Dog__secret`变量,当然是找不到的  
+而以单下划线命名的变量,约定为内部使用`_shy`,子类可以使用`self._shy`进行访问,但最好别用  
+
+6.注意要点  
+* 所有类最终继承自`object`
+* 子类可以扩展新属性/方法,也可以重写父类方法
+* 父类的私有属性(`__x`)不会被直接继承访问(名字被改写成_类名__x)
+
+### 2.8.4 抽象类
+1.抽象类  
+```python
+from abc import ABC, abstractmethod
+
+class Shape(ABC):                    # 继承 ABC
+    @abstractmethod
+    def area(self):                  # 抽象方法,只声明不实现
+
+class Circle(Shape):
+    def __init__(self, r): self.r = r
+    def area(self): return 3.14 * self.r ** 2
+
+c = Circle(2)  
+```
+使用抽象方法必须引入`abc`模块,抽象类需要继承`ABC`类,使用`@abstractmethod`标记抽象方法,抽象类不能实例化,子类必须实现所有抽象方法才可以实例化  
+
+2.抽象方法的实现  
+```python
+class Shape(ABC):
+    @abstractmethod
+    def describe(self):
+        return "我是一个图形"          # 提供默认实现
+
+class Circle(Shape):
+    def describe(self):
+        return super().describe() + ":圆"
+```
+抽象方法本身可以有默认实现,但是子类仍然实现该抽象方法,但是可以通过`super()`来调用父类的抽象方法  
+
+3.抽象属性  
+3.1 普通属性  
+首先必须先弄清楚`@property`注解的作用,它修饰一个方法,但是访问的时候就像是在访问属性一样,例如原先访问变量`celsius`的方法如下,但是这种访问属性的方式,没办法对属性进行计算、校验等操作  
+```python
+class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius
+
+t = Temperature(25)
+print(t.celsius)  
+t.celsius = -300      
+```
+
+3.2 @property注解  
+如果想在访问属性的时候加上校验逻辑就需要写get/set方法,但是现在使用@property注解,可以将访问一个方法的代码,变成访问一个属性的代码,如果想在赋值的时候也做校验就使用`@[fieldName].setter`注解,其中`fieldName`是属性的名称  
+```python
+class Temperature:
+    def __init__(self, celsius):
+        self._celsius = celsius # 这里会走setter
+
+    @property
+    def celsius(self):
+        return self._celsius
+
+    @celsius.setter
+    def celsius(self, v):
+        if v < -273.15:
+            raise ValueError("低于绝对零度")
+        self._celsius = v
+
+t = Temperature(25)
+print(t.celsius)      # 25,不需要加方法调用的括号,但其实调用的是celsius()方法
+```
+
+3.3 抽象属性  
+```python
+from abc import ABC, abstractmethod
+
+class TemperatureSensor(ABC):
+    @property
+    @abstractmethod
+    def celsius(self):... 
+    #这里的...不是省略,而是Python中的一个实例,叫Ellipsis,表示;这里有个位置,但暂时没内容
+
+class RoomSensor(TemperatureSensor):
+    def __init__(self, c):
+        self._c = c
+
+    @property
+    def celsius(self):
+        return self._c
+
+s = RoomSensor(25)
+print(s.celsius)      # 25,不需要加括号
+```
+父类定义抽象属性的时候,顺序必须先是`@property`再是`@abstractmethod`,这就要求子类在继承父类时,必须实现这个抽象方法,也就是必须实现这个带有`@property`注解的方法,这就是抽象属性  
+
+
+
+
+
 # 3.算法与控制语句  
 **目录:**  
 3.1 注释  
 3.2 选择结构  
 3.3 循环结构  
+3.4 推导式  
 
 ## 3.1 注释  
 1.Python中分为单行注释和多行注释  
@@ -532,6 +740,31 @@ for i in [array]
 0值的效果相当于False,例如:`while(0)`或`while(1-1)`都不会执行语句  
 同理这个表达式的逻辑也适用于if语句的表达式.
 
+## 3.4 推导式  
+1.列表推导式  
+列表推导式用于快速生成一个列表  
+其基本格式为:`[out_exp_res for out_exp in input_list if condition]`  
+* `out_exp_res`:列表生成元素表达式,可以是有返回值的函数,注意变量名一定是从后面的`out_exp`取得的
+* `for out_exp in input_list`:迭代input_list将out_exp传入到 out_exp_res表达式中
+* `if condition`:条件语句,可以过滤列表中不符合条件的值(如果没有可以不写)
+
+```python
+>>> names = ['Bob','Tom','alice','Jerry','Wendy','Smith']
+# 注意这里前面的name和后面for后面的name对应,如果不需要转大写,就直接写成
+# new_names = [name for name in names if len(name)>3]
+>>> new_names = [name.upper() for name in names if len(name)>3]
+>>> print(new_names)
+['ALICE', 'JERRY', 'WENDY', 'SMITH']
+```
+上述代码是滤掉长度小于或等于3的字符串列表,并将剩下的转换成大写字母  
+
+2.字典推导式
+
+3.集合推导式
+
+4.元组推导式
+
+
 # 4.函数  
 **目录:**  
 4.1 函数的定义  
@@ -545,6 +778,7 @@ for i in [array]
 4.1.3 可变参数  
 4.1.4 函数嵌套定义与调用  
 4.1.5 函数lambda定义  
+4.1.6 类型提示  
 
 ### 4.1.1 函数的基本定义方式 
 1.函数定义方式  
@@ -573,11 +807,30 @@ def function(args0,args1...,agrs3=1,args4="String"):
 
 
 ### 4.1.3 可变参数  
+1.*args接收无名字的位置参数  
 ```Python
-def function(*args0): #可变参数args0,这个可变参数实际上就是一个数组.
+def function(*args): #可变参数args,这个可变参数实际上就是一个数组(元组)
     <函数体>
     return <返回值>
 ```
+
+```python
+def test_args(*args):
+    print(args)
+
+test_args(1, 2, 3, "hello")  # 输出: (1, 2, 3, 'hello')
+```
+
+2.**kwargs接收有名字的关键字参数  
+```python
+def test_kwargs(**kwargs):
+    print(kwargs)
+    
+test_kwargs(name="张三", age=18, city="北京") 
+# 输出: {'name': '张三', 'age': 18, 'city': '北京'}
+```
+接收任意个、有名字的参数(即键值对key=value),它会把它们打包成一个字典  
+
 
 ### 4.1.4 函数嵌套定义与调用  
 ```Python
@@ -599,6 +852,52 @@ Python中`lambda`是用来定义<font color="#00FF00">匿名函数</font>的关�
 * `parameter_list`是参数列表,和正常的函数参数列表一样
 * `expression`一行表达式,此处只能是表达式不能是语句,且表达式作为函数的返回值
 
+### 4.1.6 类型提示  
+1.类型提示的由来  
+在Python3.5之后,Python也可以拥有类型提示的能力,这帮助维护大型项目  
+
+2.基本语法  
+在变量或参数后面加冒号`:`  
+在函数后面加箭头`->`表示返回值  
+```python
+# 1.变量类型提示
+age: int = 18
+name: str = "张三"
+
+# 2.函数参数与返回值类型提示
+def add(a: int, b: int) -> int:
+    return a + b
+
+# 3.类属性提示
+class Model:
+    channels: int
+    learning_rate: float = 0.001
+```
+
+3.复杂类型的提示  
+```python
+# Python3.9之后可以不引入该模块
+from typing import List, Dict, Tuple, Optional, Union, Any
+
+# List:表示列表,里面装的都是int
+def process_data(data: List[int]) -> None:
+    pass
+
+# Dict:表示字典,键是str,值是float
+scores: Dict[str, float] = {"张三": 95.5, "李四": 88.0}
+
+# Optional:表示这个参数可以是某类型,也可以是 None
+def get_name(user_id: int) -> Optional[str]:
+    return "张三" if user_id == 1 else None
+
+# Union:表示可以是多种类型中的一种(新版本也可以用 | 替代)
+def get_id(value: Union[int, str]) -> int:
+    pass
+
+# Any:表示任意类型（放弃提示）
+def print_anything(data: Any) -> None:
+    print(data)
+```
 
 ## 4.2 导入函数库  
 1.函数库导入和使用方法
@@ -929,7 +1228,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # 生成数据
-x = np.arange(0, 6, 0.1) # 以0.1为单位，生成0到6的数据
+x = np.arange(0, 6, 0.1) # 以0.1为单位,生成0到6的数据
 y1 = np.sin(x)
 y2 = np.cos(x)
 
